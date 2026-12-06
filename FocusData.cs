@@ -128,7 +128,7 @@ namespace FocusTimer
         public void Save(FocusRecord record)
         {
             Directory.CreateDirectory(directory);
-            string path = Path.Combine(directory, record.Id.ToString("N") + ".xml");
+            string path = RecordPath(record.Id);
             if (File.Exists(path)) return;
 
             string temporaryPath = path + ".tmp";
@@ -145,6 +145,12 @@ namespace FocusTimer
                 stream.Flush(true);
             }
             File.Move(temporaryPath, path);
+        }
+
+        public void Delete(Guid id)
+        {
+            try { File.Delete(RecordPath(id)); }
+            catch (DirectoryNotFoundException) { }
         }
 
         public List<FocusRecord> Read(out int unreadable)
@@ -165,6 +171,11 @@ namespace FocusTimer
                 else records.Add(record);
             }
             return records;
+        }
+
+        private string RecordPath(Guid id)
+        {
+            return Path.Combine(directory, id.ToString("N") + ".xml");
         }
 
         private static FocusRecord ReadRecord(string path)

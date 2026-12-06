@@ -108,16 +108,41 @@ namespace FocusTimer
 
             var detail = new TableLayoutPanel { ColumnCount = 1, RowCount = 3, Dock = DockStyle.Fill, Margin = Padding.Empty };
             detail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            detail.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
+            detail.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detail.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             detail.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var detailHeader = new TableLayoutPanel
+            {
+                ColumnCount = 2,
+                RowCount = 1,
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = Padding.Empty
+            };
+            detailHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            detailHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            detailHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Label detailLabel = Theme.Label("专注记录", Rectangle.Empty, ContentAlignment.MiddleLeft);
             detailLabel.Dock = DockStyle.Fill;
             detailLabel.Margin = Padding.Empty;
             detailLabel.Font = new Font(Theme.Body, FontStyle.Bold);
+            Button delete = Theme.Button("删除所选", Rectangle.Empty);
+            delete.Dock = DockStyle.Fill;
+            delete.AutoSize = true;
+            delete.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            delete.Padding = new Padding(7, 1, 7, 1);
+            delete.Margin = new Padding(0, 0, 0, 5);
+            delete.ForeColor = Theme.Error;
+            delete.Enabled = false;
+            delete.Click += (sender, args) => DeleteSelectedRecords();
+            detailHeader.Controls.Add(detailLabel, 0, 0);
+            detailHeader.Controls.Add(delete, 1, 0);
 
             var listPanel = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Color.White };
             grid = CreateGrid();
+            grid.SelectionChanged += (sender, args) => delete.Enabled = grid.SelectedRows.Count > 0;
             empty = Theme.Label("这段时间还没有专注记录", Rectangle.Empty, ContentAlignment.MiddleCenter);
             empty.Dock = DockStyle.Fill;
             empty.ForeColor = Theme.Muted;
@@ -128,7 +153,7 @@ namespace FocusTimer
             notes.ForeColor = Theme.Error;
             notes.AutoSize = true;
             notes.Margin = new Padding(0, 5, 0, 0);
-            detail.Controls.Add(detailLabel, 0, 0);
+            detail.Controls.Add(detailHeader, 0, 0);
             detail.Controls.Add(listPanel, 0, 1);
             detail.Controls.Add(notes, 0, 2);
 
@@ -200,7 +225,7 @@ namespace FocusTimer
                 AllowUserToDeleteRows = false,
                 AllowUserToResizeRows = false,
                 RowHeadersVisible = false,
-                MultiSelect = false,
+                MultiSelect = true,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 BorderStyle = BorderStyle.None,
                 BackgroundColor = Color.White,
@@ -223,6 +248,42 @@ namespace FocusTimer
             table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "模式", FillWeight = 22, SortMode = DataGridViewColumnSortMode.NotSortable });
             table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "时段内专注时长", FillWeight = 40, SortMode = DataGridViewColumnSortMode.NotSortable });
             return table;
+        }
+
+        private void DeleteSelectedRecords()
+        {
+            Guid[] selected = grid.SelectedRows.Cast<DataGridViewRow>().Select(row => (Guid)row.Tag).ToArray();
+            if (selected.Length == 0) return;
+
+            DialogResult answer = MessageBox.Show(this, "删除选中的 " + selected.Length + " 条专注记录？", "删除专注记录",
+                MessageBoxButtons.YesNo, MessageBoxIcon.None, MessageBoxDefaultButton.Button2);
+            if (answer == DialogResult.Yes) DeleteRecords(selected);
+        }
+
+        private void DeleteRecords(Guid[] selected)
+        {
+            var deleted = new HashSet<Guid>();
+            foreach (Guid id in selected)
+            {
+                try
+                {
+                    history.Delete(id);
+                    deleted.Add(id);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+
+            records.RemoveAll(record => deleted.Contains(record.Id));
+            Reload();
+
+            int failed = selected.Length - deleted.Count;
+            if (failed > 0)
+            {
+                if (notes.Text.Length > 0) notes.Text += Environment.NewLine;
+                notes.Text += failed + " 条记录删除失败，可重新选择后重试。";
+                notes.Visible = true;
+            }
         }
 
         private void ChangePeriod(Period selected, bool isChecked)
@@ -268,8 +329,9 @@ namespace FocusTimer
             {
                 DateTime start = entry.Record.StartUtc.ToLocalTime();
                 string dateFormat = period == Period.Day && start.Date == report.Start ? "HH:mm:ss" : "M月d日 HH:mm";
-                grid.Rows.Add(DateLabel(start, dateFormat), entry.Record.Mode == FocusMode.Countdown ? "倒计时" : "正计时",
+                int row = grid.Rows.Add(DateLabel(start, dateFormat), entry.Record.Mode == FocusMode.Countdown ? "倒计时" : "正计时",
                     TimeText.Duration(entry.Duration));
+                grid.Rows[row].Tag = entry.Record.Id;
             }
             grid.ClearSelection();
             grid.Visible = report.Entries.Count > 0;

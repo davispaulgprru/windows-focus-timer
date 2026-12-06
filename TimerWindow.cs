@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("专注计时器")]
 [assembly: AssemblyDescription("Windows 专注计时与历史统计")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace FocusTimer
 {
