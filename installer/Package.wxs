@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="专注计时器" Manufacturer="FocusTimer" Version="$(AppVersion)"
+           Language="2052" Codepage="936" InstallerVersion="500" Scope="perUser"
+           UpgradeCode="{37CD8747-5D08-4725-A26A-D4C018799838}">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="此电脑上已有更新版本的专注计时器。" />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="$(AppIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="INSTALLFOLDER" Secure="yes">
+      <RegistrySearch Id="PreviousInstallLocation" Root="HKCU" Key="Software\FocusTimer\Installer"
+                      Name="InstallLocation" Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="FocusTimer">
+        <Component Id="FocusTimerApp" Guid="{71DE2A98-0E9C-4B23-86CF-FBFEB005237E}">
+          <File Id="FocusTimerExe" Source="$(AppExe)" Name="FocusTimer.exe" />
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="专注计时器"
+                    Target="[#FocusTimerExe]" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+          <RegistryValue Root="HKCU" Key="Software\FocusTimer\Installer"
+                         Name="InstallLocation" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+          <RemoveFolder Id="RemoveAppFolder" On="uninstall" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="FocusTimer" Title="专注计时器" Level="1">
+      <ComponentRef Id="FocusTimerApp" />
+    </Feature>
+  </Package>
+</Wix>
