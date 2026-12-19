@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("专注计时器")]
 [assembly: AssemblyDescription("Windows 专注计时与历史统计")]
-[assembly: AssemblyVersion("1.3.2.0")]
+[assembly: AssemblyVersion("1.3.3.0")]
 
 namespace FocusTimer
 {
@@ -282,11 +282,16 @@ namespace FocusTimer
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
             MinimumSize = ScaleLogical(new Size(252, 244));
             Size targetClientSize = ScaleLogical(new Size(320, 226));
             if (ClientSize.Width < targetClientSize.Width || ClientSize.Height < targetClientSize.Height)
                 ClientSize = new Size(Math.Max(ClientSize.Width, targetClientSize.Width), Math.Max(ClientSize.Height, targetClientSize.Height));
-            if (WindowState == FormWindowState.Normal) detailedClientSize = ClientSize;
+            detailedClientSize = ClientSize;
             LayoutContents();
             Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
             int inset = ScaleLogical(16);
