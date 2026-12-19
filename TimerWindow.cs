@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("专注计时器")]
 [assembly: AssemblyDescription("Windows 专注计时与历史统计")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 namespace FocusTimer
 {
@@ -97,14 +97,23 @@ namespace FocusTimer
         private readonly FocusHistory history;
         private readonly RadioButton countdown;
         private readonly RadioButton countUp;
+        private readonly Button compact;
+        private readonly CheckBox pin;
+        private readonly Button historyButton;
         private readonly Label time;
         private readonly Label status;
+        private readonly TableLayoutPanel readout;
         private readonly Panel durationPanel;
         private readonly NumericUpDown minutes;
         private readonly Button primary;
         private readonly Button finish;
         private readonly System.Windows.Forms.Timer refresh;
         private readonly ToolTip pinTip = new ToolTip();
+        private readonly ContextMenuStrip compactMenu = new ContextMenuStrip();
+        private float maximumTimeFontSize;
+        private Size detailedClientSize = new Size(320, 226);
+        private bool minimalView;
+        private bool changingView;
         private FocusMode mode;
         private FocusSession current;
         private FocusRecord pendingRecord;
@@ -122,27 +131,34 @@ namespace FocusTimer
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = Theme.Body;
-            ClientSize = new Size(306, 226);
+            ClientSize = detailedClientSize;
             BackColor = Theme.Background;
             ForeColor = Theme.Ink;
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MinimumSize = new Size(256, 256);
             MaximizeBox = false;
             MinimizeBox = true;
+            KeyPreview = true;
             StartPosition = FormStartPosition.Manual;
             TopMost = true;
 
-            countdown = Theme.Option("倒计时", new Rectangle(16, 14, 78, 32));
-            countUp = Theme.Option("正计时", new Rectangle(96, 14, 78, 32));
+            countdown = Theme.Option("倒计时", new Rectangle(16, 14, 66, 32));
+            countUp = Theme.Option("正计时", new Rectangle(84, 14, 66, 32));
             countdown.Checked = true;
             countdown.CheckedChanged += (sender, args) => ChangeMode(FocusMode.Countdown, countdown.Checked);
             countUp.CheckedChanged += (sender, args) => ChangeMode(FocusMode.CountUp, countUp.Checked);
 
-            Button historyButton = Theme.Button("统计", new Rectangle(232, 14, 58, 32));
+            compact = Theme.Button("极简", new Rectangle(156, 14, 46, 32));
+            compact.AccessibleName = "切换到极简模式";
+            pinTip.SetToolTip(compact, "只显示计时，双击时间或按 Esc 返回");
+            compact.Click += (sender, args) => SetMinimalView(true);
+
+            historyButton = Theme.Button("统计", new Rectangle(246, 14, 58, 32));
             historyButton.Click += (sender, args) => ShowHistory();
 
-            var pin = new CheckBox
+            pin = new CheckBox
             {
-                Bounds = new Rectangle(190, 14, 34, 32),
+                Bounds = new Rectangle(208, 14, 32, 32),
                 Appearance = Appearance.Button,
                 Checked = TopMost,
                 FlatStyle = FlatStyle.Flat,
@@ -162,24 +178,31 @@ namespace FocusTimer
             };
             pin.Paint += (sender, args) => DrawPin(args.Graphics, pin.ClientSize, pin.Checked);
 
-            var readout = new TableLayoutPanel
+            readout = new TableLayoutPanel
             {
-                Bounds = new Rectangle(13, 51, 280, 128),
+                Bounds = new Rectangle(13, 51, 294, 128),
                 ColumnCount = 1,
                 RowCount = 3,
                 Margin = Padding.Empty
             };
             readout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            readout.RowStyles.Add(new RowStyle(SizeType.Absolute, 74));
-            readout.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
-            readout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            readout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+            readout.RowStyles.Add(new RowStyle(SizeType.Percent, 20));
+            readout.RowStyles.Add(new RowStyle(SizeType.Percent, 22));
 
             time = Theme.Label("", Rectangle.Empty, ContentAlignment.MiddleCenter);
             time.Font = new Font("Segoe UI", 36, FontStyle.Bold);
+            maximumTimeFontSize = time.Font.SizeInPoints;
             status = Theme.Label("", Rectangle.Empty, ContentAlignment.MiddleCenter);
             status.ForeColor = Theme.Accent;
             time.Dock = status.Dock = DockStyle.Fill;
             time.Margin = status.Margin = Padding.Empty;
+            time.MouseDoubleClick += (sender, args) => SetMinimalView(false);
+            time.ContextMenuStrip = compactMenu;
+            pinTip.SetToolTip(time, "双击时间或按 Esc 返回详细模式");
+            var showDetails = new ToolStripMenuItem("显示详细模式");
+            showDetails.Click += (sender, args) => SetMinimalView(false);
+            compactMenu.Items.Add(showDetails);
 
             var duration = new TableLayoutPanel
             {
@@ -222,15 +245,38 @@ namespace FocusTimer
 
             primary = Theme.Button("开始", new Rectangle(16, 183, 183, 33), true);
             finish = Theme.Button("结束", new Rectangle(207, 183, 83, 33));
+            primary.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
+            finish.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
             primary.Click += (sender, args) => PressPrimary();
             finish.Click += (sender, args) => FinishSession();
             AcceptButton = primary;
 
-            Controls.AddRange(new Control[] { countdown, countUp, pin, historyButton, readout, primary, finish });
+            KeyDown += (sender, args) =>
+            {
+                if (args.KeyCode == Keys.F2 || (minimalView && args.KeyCode == Keys.Escape))
+                {
+                    SetMinimalView(!minimalView);
+                    args.Handled = true;
+                    args.SuppressKeyPress = true;
+                }
+            };
+
+            Controls.AddRange(new Control[] { countdown, countUp, compact, pin, historyButton, readout, primary, finish });
             refresh = new System.Windows.Forms.Timer { Interval = 100 };
             refresh.Tick += (sender, args) => Tick();
             ResumeLayout(false);
             UpdateControls();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (readout == null || time == null) return;
+
+            if (!minimalView && !changingView && IsHandleCreated && WindowState == FormWindowState.Normal)
+                detailedClientSize = ClientSize;
+
+            LayoutContents();
         }
 
         protected override void OnLoad(EventArgs e)
@@ -254,6 +300,8 @@ namespace FocusTimer
         {
             refresh.Dispose();
             pinTip.Dispose();
+            compactMenu.Dispose();
+            if (time.Font != null) time.Font.Dispose();
             if (statistics != null) statistics.Close();
             base.OnFormClosed(e);
         }
@@ -384,15 +432,21 @@ namespace FocusTimer
         private void UpdateControls()
         {
             bool editing = current == null && pendingRecord == null;
+            bool detailed = !minimalView;
+            countdown.Visible = countUp.Visible = compact.Visible = pin.Visible = historyButton.Visible = detailed;
+            status.Visible = detailed;
+            primary.Visible = detailed;
+            readout.SetRowSpan(time, minimalView ? 3 : 1);
             countdown.Enabled = countUp.Enabled = editing;
-            durationPanel.Visible = mode == FocusMode.Countdown && current == null;
+            durationPanel.Visible = detailed && mode == FocusMode.Countdown && current == null;
             minutes.Enabled = editing;
-            finish.Visible = current != null;
-            primary.Width = finish.Visible ? finish.Left - primary.Left - 8 * DeviceDpi / 96 : ClientSize.Width - 2 * primary.Left;
+            finish.Visible = detailed && current != null;
+            primary.Width = finish.Visible ? finish.Left - primary.Left - 8 : ClientSize.Width - 2 * primary.Left;
             primary.Text = pendingRecord != null ? "重试保存" : current == null ? "开始" : current.Running ? "暂停" : "继续";
             status.Text = message;
             status.ForeColor = pendingRecord == null ? Theme.Accent : Theme.Error;
             UpdateTime();
+            LayoutContents();
         }
 
         private void UpdateTime()
@@ -400,6 +454,103 @@ namespace FocusTimer
             TimeSpan value = current != null ? current.DisplayTime
                 : finalTime ?? (mode == FocusMode.Countdown ? TimeSpan.FromMinutes((double)minutes.Value) : TimeSpan.Zero);
             time.Text = TimeText.Clock(value, mode);
+            FitTimeFont();
+        }
+
+        private void SetMinimalView(bool enabled)
+        {
+            if (minimalView == enabled) return;
+
+            changingView = true;
+            if (enabled)
+            {
+                if (WindowState == FormWindowState.Normal) detailedClientSize = ClientSize;
+                minimalView = true;
+                MinimumSize = new Size(200, 112);
+                ClientSize = new Size(220, 72);
+            }
+            else
+            {
+                minimalView = false;
+                MinimumSize = new Size(256, 256);
+                detailedClientSize.Width = Math.Max(240, detailedClientSize.Width);
+                detailedClientSize.Height = Math.Max(210, detailedClientSize.Height);
+                ClientSize = detailedClientSize;
+            }
+
+            UpdateControls();
+            changingView = false;
+            LayoutContents();
+            if (!minimalView && WindowState == FormWindowState.Normal) detailedClientSize = ClientSize;
+        }
+
+        private void LayoutContents()
+        {
+            if (readout == null || ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+
+            if (minimalView)
+            {
+                readout.RowStyles[0].SizeType = SizeType.Percent;
+                readout.RowStyles[0].Height = 100;
+                readout.RowStyles[1].SizeType = readout.RowStyles[2].SizeType = SizeType.Percent;
+                readout.RowStyles[1].Height = readout.RowStyles[2].Height = 0;
+                readout.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+            }
+            else
+            {
+                bool compactLayout = ClientSize.Width < 320;
+                LayoutHeader(compactLayout);
+                readout.RowStyles[0].Height = compactLayout ? 52 : 58;
+                readout.RowStyles[1].Height = compactLayout ? 22 : 20;
+                readout.RowStyles[2].Height = compactLayout ? 26 : 22;
+                int top = compactLayout ? 82 : 51;
+                int bottom = primary.Visible ? primary.Top - 4 : ClientSize.Height;
+                readout.Bounds = new Rectangle(13, top, Math.Max(1, ClientSize.Width - 26), Math.Max(1, bottom - top));
+            }
+
+            FitTimeFont();
+        }
+
+        private void LayoutHeader(bool compactLayout)
+        {
+            if (compactLayout)
+            {
+                countdown.Location = new Point(16, 8);
+                countUp.Location = new Point(84, 8);
+                pin.Location = new Point(16, 44);
+                compact.Location = new Point(56, 44);
+                historyButton.Location = new Point(108, 44);
+            }
+            else
+            {
+                countdown.Location = new Point(16, 14);
+                countUp.Location = new Point(84, 14);
+                historyButton.Location = new Point(ClientSize.Width - 74, 14);
+                pin.Location = new Point(historyButton.Left - 38, 14);
+                compact.Location = new Point(pin.Left - 52, 14);
+            }
+        }
+
+        private void FitTimeFont()
+        {
+            if (time == null || time.IsDisposed || string.IsNullOrEmpty(time.Text) || time.ClientSize.Width <= 0 || time.ClientSize.Height <= 0)
+                return;
+
+            float size = maximumTimeFontSize;
+            Size available = new Size(Math.Max(1, time.ClientSize.Width - 8), Math.Max(1, time.ClientSize.Height - 4));
+            using (var candidate = new Font("Segoe UI", size, FontStyle.Bold))
+            {
+                Size measured = TextRenderer.MeasureText(time.Text, candidate, new Size(int.MaxValue, int.MaxValue),
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                if (measured.Width > available.Width) size *= (float)available.Width / measured.Width;
+                if (measured.Height > available.Height) size *= (float)available.Height / measured.Height;
+            }
+
+            size = Math.Max(12, Math.Min(maximumTimeFontSize, size));
+            if (Math.Abs(time.Font.SizeInPoints - size) < 0.5f) return;
+            Font previous = time.Font;
+            time.Font = new Font("Segoe UI", size, FontStyle.Bold);
+            previous.Dispose();
         }
 
         private void ShowHistory()
