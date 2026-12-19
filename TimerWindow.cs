@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("专注计时器")]
 [assembly: AssemblyDescription("Windows 专注计时与历史统计")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 
 namespace FocusTimer
 {
@@ -135,7 +135,7 @@ namespace FocusTimer
             BackColor = Theme.Background;
             ForeColor = Theme.Ink;
             FormBorderStyle = FormBorderStyle.Sizable;
-            MinimumSize = new Size(256, 256);
+            MinimumSize = new Size(252, 244);
             MaximizeBox = false;
             MinimizeBox = true;
             KeyPreview = true;
@@ -282,8 +282,10 @@ namespace FocusTimer
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            if (WindowState == FormWindowState.Normal) detailedClientSize = ClientSize;
+            LayoutContents();
             Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            int inset = (int)Math.Round(16 * DeviceDpi / 96.0);
+            int inset = ScaleLogical(16);
             Location = new Point(Math.Max(area.Left, area.Right - Width - inset), area.Top + inset);
         }
 
@@ -441,7 +443,7 @@ namespace FocusTimer
             durationPanel.Visible = detailed && mode == FocusMode.Countdown && current == null;
             minutes.Enabled = editing;
             finish.Visible = detailed && current != null;
-            primary.Width = finish.Visible ? finish.Left - primary.Left - 8 : ClientSize.Width - 2 * primary.Left;
+            primary.Width = current != null ? finish.Left - primary.Left - ScaleLogical(8) : ClientSize.Width - 2 * primary.Left;
             primary.Text = pendingRecord != null ? "重试保存" : current == null ? "开始" : current.Running ? "暂停" : "继续";
             status.Text = message;
             status.ForeColor = pendingRecord == null ? Theme.Accent : Theme.Error;
@@ -466,15 +468,15 @@ namespace FocusTimer
             {
                 if (WindowState == FormWindowState.Normal) detailedClientSize = ClientSize;
                 minimalView = true;
-                MinimumSize = new Size(200, 112);
-                ClientSize = new Size(220, 72);
+                MinimumSize = ScaleLogical(new Size(200, 112));
+                ClientSize = ScaleLogical(new Size(220, 72));
             }
             else
             {
                 minimalView = false;
-                MinimumSize = new Size(256, 256);
-                detailedClientSize.Width = Math.Max(240, detailedClientSize.Width);
-                detailedClientSize.Height = Math.Max(210, detailedClientSize.Height);
+                MinimumSize = ScaleLogical(new Size(252, 244));
+                detailedClientSize.Width = Math.Max(ScaleLogical(240), detailedClientSize.Width);
+                detailedClientSize.Height = Math.Max(ScaleLogical(208), detailedClientSize.Height);
                 ClientSize = detailedClientSize;
             }
 
@@ -498,14 +500,15 @@ namespace FocusTimer
             }
             else
             {
-                bool compactLayout = ClientSize.Width < 320;
+                bool compactLayout = ClientSize.Width < ScaleLogical(320);
                 LayoutHeader(compactLayout);
                 readout.RowStyles[0].Height = compactLayout ? 52 : 58;
                 readout.RowStyles[1].Height = compactLayout ? 22 : 20;
                 readout.RowStyles[2].Height = compactLayout ? 26 : 22;
-                int top = compactLayout ? 82 : 51;
-                int bottom = primary.Visible ? primary.Top - 4 : ClientSize.Height;
-                readout.Bounds = new Rectangle(13, top, Math.Max(1, ClientSize.Width - 26), Math.Max(1, bottom - top));
+                int margin = ScaleLogical(13);
+                int top = ScaleLogical(compactLayout ? 82 : 51);
+                int bottom = primary.Top - ScaleLogical(4);
+                readout.Bounds = new Rectangle(margin, top, Math.Max(1, ClientSize.Width - 2 * margin), Math.Max(1, bottom - top));
             }
 
             FitTimeFont();
@@ -515,20 +518,32 @@ namespace FocusTimer
         {
             if (compactLayout)
             {
-                countdown.Location = new Point(16, 8);
-                countUp.Location = new Point(84, 8);
-                pin.Location = new Point(16, 44);
-                compact.Location = new Point(56, 44);
-                historyButton.Location = new Point(108, 44);
+                countdown.Location = new Point(ScaleLogical(16), ScaleLogical(8));
+                countUp.Location = new Point(ScaleLogical(84), ScaleLogical(8));
+                pin.Location = new Point(ScaleLogical(16), ScaleLogical(44));
+                compact.Location = new Point(ScaleLogical(56), ScaleLogical(44));
+                historyButton.Location = new Point(ScaleLogical(108), ScaleLogical(44));
             }
             else
             {
-                countdown.Location = new Point(16, 14);
-                countUp.Location = new Point(84, 14);
-                historyButton.Location = new Point(ClientSize.Width - 74, 14);
-                pin.Location = new Point(historyButton.Left - 38, 14);
-                compact.Location = new Point(pin.Left - 52, 14);
+                int y = ScaleLogical(14);
+                int gap = ScaleLogical(6);
+                countdown.Location = new Point(ScaleLogical(16), y);
+                countUp.Location = new Point(ScaleLogical(84), y);
+                historyButton.Location = new Point(ClientSize.Width - ScaleLogical(16) - historyButton.Width, y);
+                pin.Location = new Point(historyButton.Left - gap - pin.Width, y);
+                compact.Location = new Point(pin.Left - gap - compact.Width, y);
             }
+        }
+
+        private int ScaleLogical(int value)
+        {
+            return (int)Math.Round(value * (countdown == null ? 1.0 : countdown.Width / 66.0));
+        }
+
+        private Size ScaleLogical(Size value)
+        {
+            return new Size(ScaleLogical(value.Width), ScaleLogical(value.Height));
         }
 
         private void FitTimeFont()
