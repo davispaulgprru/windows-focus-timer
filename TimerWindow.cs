@@ -3,12 +3,13 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("专注计时器")]
 [assembly: AssemblyDescription("Windows 专注计时与历史统计")]
-[assembly: AssemblyVersion("1.3.3.0")]
+[assembly: AssemblyVersion("1.3.4.0")]
 
 namespace FocusTimer
 {
@@ -287,6 +288,12 @@ namespace FocusTimer
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            BeginInvoke((MethodInvoker)ApplyStartupLayout);
+        }
+
+        private void ApplyStartupLayout()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
             MinimumSize = ScaleLogical(new Size(252, 244));
             Size targetClientSize = ScaleLogical(new Size(320, 226));
             if (ClientSize.Width < targetClientSize.Width || ClientSize.Height < targetClientSize.Height)
@@ -547,13 +554,30 @@ namespace FocusTimer
 
         private int ScaleLogical(int value)
         {
-            return (int)Math.Round(value * (countdown == null ? 1.0 : countdown.Width / 66.0));
+            return (int)Math.Round(value * LayoutScale);
         }
 
         private Size ScaleLogical(Size value)
         {
             return new Size(ScaleLogical(value.Width), ScaleLogical(value.Height));
         }
+
+        private float LayoutScale
+        {
+            get
+            {
+                if (IsHandleCreated)
+                {
+                    uint dpi = GetDpiForWindow(Handle);
+                    if (dpi > 0) return dpi / 96f;
+                }
+
+                return countdown == null ? 1f : countdown.Width / 66f;
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr windowHandle);
 
         private void FitTimeFont()
         {
